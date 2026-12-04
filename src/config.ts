@@ -24,7 +24,7 @@ export interface SapiClientOptions {
   clientSecret: string
   /**
    * Default `X-Peppol-Participant-Id` for document calls. Can be overridden
-   * per participant with `client.participants.for(id)`.
+   * per participant with `client.participant(id)`.
    */
   participantId?: ParticipantId
   /** OAuth scope to request, e.g. `"document:send document:receive"`. */

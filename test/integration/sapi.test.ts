@@ -125,7 +125,7 @@ describe.skipIf(!configured)('SAPI-SK integration', () => {
     it('delivers the invoice to the receiver, who reads and acknowledges it', async () => {
       expect(sent, 'send test must pass first').toBeDefined()
       // Needs the same credentials to have access to the receiver as well.
-      const inbox = sapi.participants.for(env.SAPI_RECEIVER_PARTICIPANT_ID!).documents
+      const inbox = sapi.participant(env.SAPI_RECEIVER_PARTICIPANT_ID!).documents
       const marker = `<cbc:ID>${sent!.invoiceId}</cbc:ID>`
       const checked = new Set<string>()
 

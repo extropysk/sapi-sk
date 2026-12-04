@@ -1,6 +1,11 @@
 import { sha256Hex } from '../utils/checksum.js'
 import type { CallOptions, HttpClient } from '../http.js'
-import { inferDocumentTypeId, normalizeParticipantId, PEPPOL } from '../utils/peppol.js'
+import {
+  inferDocumentTypeId,
+  normalizeParticipantId,
+  parseParticipantId,
+  PEPPOL,
+} from '../utils/peppol.js'
 import type {
   AcknowledgeResponse,
   DocumentMetadata,
@@ -62,12 +67,14 @@ export class DocumentsApi {
   constructor(
     private readonly http: HttpClient,
     private readonly participantId: ParticipantId | undefined,
-  ) {}
+  ) {
+    if (participantId) parseParticipantId(participantId)
+  }
 
   private participant(): ParticipantId {
     if (!this.participantId) {
       throw new TypeError(
-        'SapiClient: participantId is required for document calls; set it in the client options or use client.participants.for(id)',
+        'SapiClient: participantId is required for document calls; set it in the client options or use client.participant(id)',
       )
     }
     return this.participantId

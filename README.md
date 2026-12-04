@@ -29,7 +29,7 @@ for await (const doc of sapi.documents.iterate({ status: 'RECEIVED' })) {
 }
 
 // Integrators: another participant with the same credentials.
-await sapi.participants.for('0245:2029999999').documents.list()
+await sapi.participant('0245:2029999999').documents.list()
 ```
 
 ## Providers

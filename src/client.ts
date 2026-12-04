@@ -4,7 +4,6 @@ import type { ResolvedConfig, SapiClientOptions } from './config.js'
 import { resolveConfig } from './config.js'
 import { HttpClient } from './http.js'
 import type { ParticipantId, RateLimitState } from './types.js'
-import { parseParticipantId } from './utils/peppol.js'
 
 export interface ParticipantScope {
   readonly participantId: ParticipantId
@@ -16,8 +15,6 @@ export class SapiClient {
   readonly auth: AuthApi
   /** Documents for the participant from the client options. */
   readonly documents: DocumentsApi
-  /** Documents for another participant: `client.participants.for('0245:…').documents`. */
-  readonly participants: { for(participantId: ParticipantId): ParticipantScope }
 
   private readonly config: ResolvedConfig
   /** Transport for the document endpoints, shared by all participants. */
@@ -25,7 +22,6 @@ export class SapiClient {
 
   constructor(options: SapiClientOptions) {
     this.config = resolveConfig(options)
-    if (this.config.participantId) parseParticipantId(this.config.participantId)
 
     // One transport per root URL; the APIs only pass relative paths. The auth
     // endpoints go out without a Bearer token, the document endpoints with one.
@@ -35,15 +31,15 @@ export class SapiClient {
     )
 
     this.documents = new DocumentsApi(this.http, this.config.participantId)
+  }
 
-    // A scope is just the shared transport plus a header value: cheap to
-    // create, so not cached (a cache would grow with every participant).
-    this.participants = {
-      for: participantId => {
-        parseParticipantId(participantId)
-        return { participantId, documents: new DocumentsApi(this.http, participantId) }
-      },
-    }
+  /**
+   * APIs for another participant with the same credentials (integrators):
+   * `client.participant('0245:…').documents.list()`. Cheap: shares the
+   * transport and token, so it is not cached.
+   */
+  participant(participantId: ParticipantId): ParticipantScope {
+    return { participantId, documents: new DocumentsApi(this.http, participantId) }
   }
 
   /** `X-RateLimit-*` from the most recent response that carried them. */
