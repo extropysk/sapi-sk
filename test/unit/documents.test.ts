@@ -265,9 +265,6 @@ describe('documents receive', () => {
     const client = makeClient()
     await client.participants.for('0245:5555555555').documents.list()
     expect(header).toBe('0245:5555555555')
-    expect(client.participants.for('0245:5555555555')).toBe(
-      client.participants.for('0245:5555555555'),
-    )
   })
 
   it('records rate limit headers', async () => {

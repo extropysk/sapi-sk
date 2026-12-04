@@ -1,16 +1,16 @@
 import type { ResolvedConfig } from '../config.js'
-import type { HttpClient } from '../http.js'
+import type { CallOptions, HttpClient } from '../http.js'
 import type { RevokeResponse, TokenResponse, TokenStatus } from '../types.js'
+import { abortable } from '../utils/http.js'
 import type { StoredToken } from '../utils/tokenStore.js'
 
 /** Refresh this long before expiry (capped at a quarter of the token lifetime). */
 const REFRESH_MARGIN_MS = 60_000
 
-export interface AuthCallOptions {
-  signal?: AbortSignal | undefined
-}
+/** What `AuthApi` needs from the client config. */
+export type AuthOptions = Pick<ResolvedConfig, 'clientId' | 'clientSecret' | 'scope' | 'tokenStore'>
 
-export interface GetAccessTokenOptions extends AuthCallOptions {
+export interface GetAccessTokenOptions extends CallOptions {
   /**
    * A token the server refused (401). Returns a different one: from the
    * cache if another call already replaced it, otherwise a newly obtained one.
@@ -32,10 +32,12 @@ export class AuthApi {
   private readonly key: string
 
   constructor(
-    private readonly config: ResolvedConfig,
+    private readonly config: AuthOptions,
+    /** Transport bound to the auth root URL. */
     private readonly http: HttpClient,
   ) {
-    this.key = `sapi:${config.authUrl}:${config.clientId}`
+    // Tokens differ per auth server, client and scope.
+    this.key = `sapi:${http.rootUrl}:${config.clientId}:${config.scope ?? ''}`
   }
 
   /** A valid access token (cached, renewed when close to expiry). */
@@ -45,16 +47,17 @@ export class AuthApi {
       return cached.accessToken
     }
 
-    if (!this.inflight) {
-      this.inflight = this.obtain(cached, options.signal).finally(() => {
-        this.inflight = null
-      })
-    }
-    return (await this.inflight).accessToken
+    // The shared request runs without any caller's signal, so one caller
+    // aborting does not fail the others; each caller only stops waiting.
+    // It is still bounded by the transport's timeout.
+    this.inflight ??= this.obtain(cached).finally(() => {
+      this.inflight = null
+    })
+    return (await abortable(this.inflight, options.signal)).accessToken
   }
 
   /** `GET /auth/token/status` for the current access token. */
-  async status(options: AuthCallOptions = {}): Promise<TokenStatus> {
+  async status(options: CallOptions = {}): Promise<TokenStatus> {
     // The only auth endpoint that needs a Bearer token; the auth transport
     // has no token source (it is the token source), so add it here.
     const token = await this.getAccessToken(options)
@@ -70,7 +73,7 @@ export class AuthApi {
    * `POST /auth/revoke` for the refresh token, and forget cached tokens.
    * Resolves `undefined` when no refresh token was held.
    */
-  async revoke(options: AuthCallOptions = {}): Promise<RevokeResponse | undefined> {
+  async revoke(options: CallOptions = {}): Promise<RevokeResponse | undefined> {
     const cached = await this.config.tokenStore.get(this.key)
     await this.config.tokenStore.delete(this.key)
     if (!cached?.refreshToken) return undefined
@@ -91,10 +94,7 @@ export class AuthApi {
     return Math.min(REFRESH_MARGIN_MS, lifetime / 4)
   }
 
-  private async obtain(
-    cached: StoredToken | undefined,
-    signal?: AbortSignal,
-  ): Promise<StoredToken> {
+  private async obtain(cached: StoredToken | undefined): Promise<StoredToken> {
     const canRenew =
       cached?.refreshToken !== undefined &&
       (cached.refreshExpiresAt === undefined || Date.now() < cached.refreshExpiresAt)
@@ -106,10 +106,8 @@ export class AuthApi {
           method: 'POST',
           path: '/renew',
           body: { refresh_token: cached.refreshToken },
-          signal,
         })
-      } catch (err) {
-        if (signal?.aborted) throw err
+      } catch {
         // Renew failed (expired, revoked, unsupported): fall back to credentials.
       }
     }
@@ -123,7 +121,6 @@ export class AuthApi {
         client_secret: this.config.clientSecret,
         ...(this.config.scope ? { scope: this.config.scope } : {}),
       },
-      signal,
     })
 
     const now = Date.now()

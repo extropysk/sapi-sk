@@ -36,16 +36,12 @@ export class SapiClient {
 
     this.documents = new DocumentsApi(this.http, this.config.participantId)
 
-    const scopes = new Map<ParticipantId, ParticipantScope>()
+    // A scope is just the shared transport plus a header value: cheap to
+    // create, so not cached (a cache would grow with every participant).
     this.participants = {
       for: participantId => {
         parseParticipantId(participantId)
-        let scope = scopes.get(participantId)
-        if (!scope) {
-          scope = { participantId, documents: new DocumentsApi(this.http, participantId) }
-          scopes.set(participantId, scope)
-        }
-        return scope
+        return { participantId, documents: new DocumentsApi(this.http, participantId) }
       },
     }
   }

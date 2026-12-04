@@ -41,8 +41,31 @@ export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
 /** Per-attempt timeout, combined with the caller's signal when given. */
 export function attemptSignal(timeoutMs: number, user?: AbortSignal): AbortSignal {
   const timeout = AbortSignal.timeout(timeoutMs)
-  if (!user) return timeout
-  return typeof AbortSignal.any === 'function' ? AbortSignal.any([user, timeout]) : user
+  return user ? AbortSignal.any([user, timeout]) : timeout
+}
+
+/**
+ * Wait for `promise`, rejecting early with the signal's reason if it aborts.
+ * The promise itself keeps running: other callers may still be waiting for it.
+ */
+export function abortable<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return promise
+  if (signal.aborted) return Promise.reject(signal.reason)
+  return new Promise<T>((resolve, reject) => {
+    const abort = () => reject(signal.reason)
+    signal.addEventListener('abort', abort, { once: true })
+    promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', abort))
+  })
+}
+
+/** `Retry-After` in seconds (delta-seconds or HTTP date); `undefined` when absent or malformed. */
+export function parseRetryAfter(header: string | null): number | undefined {
+  if (!header) return undefined
+  const seconds = Number(header)
+  if (Number.isFinite(seconds) && seconds >= 0) return seconds
+  const date = Date.parse(header)
+  if (Number.isNaN(date)) return undefined
+  return Math.max(0, Math.ceil((date - Date.now()) / 1000))
 }
 
 /** Response body as JSON, as text when not JSON, `undefined` when empty. */

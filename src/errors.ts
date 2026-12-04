@@ -4,6 +4,7 @@ import type {
   SapiErrorDetail,
   SendDocumentResponse,
 } from './types.js'
+import { parseRetryAfter } from './utils/http.js'
 
 /**
  * Category of a {@link SapiError}. The five SAPI categories, plus
@@ -89,15 +90,6 @@ function isErrorBody(value: unknown): value is SapiErrorBody {
   if (typeof value !== 'object' || value === null) return false
   const v = value as Record<string, unknown>
   return typeof v.code === 'string' && typeof v.message === 'string'
-}
-
-export function parseRetryAfter(header: string | null): number | undefined {
-  if (!header) return undefined
-  const seconds = Number(header)
-  if (Number.isFinite(seconds) && seconds >= 0) return seconds
-  const date = Date.parse(header)
-  if (Number.isNaN(date)) return undefined
-  return Math.max(0, Math.ceil((date - Date.now()) / 1000))
 }
 
 /** Build a {@link SapiError} from a non-2xx response body. */

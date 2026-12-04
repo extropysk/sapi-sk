@@ -1,6 +1,6 @@
 import { http, HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
-import { SapiError } from '../../src'
+import { MemoryTokenStore, SapiError } from '../../src'
 import { BASE, makeClient, sapiError, server, tokenEndpoint, useServer } from './helpers'
 
 useServer()
@@ -35,6 +35,40 @@ describe('auth', () => {
     expect(await client.auth.getAccessToken({ rejectedToken: 'token-1' })).toBe('token-2')
     // Another caller rejecting the same stale token gets the replacement, no new request.
     expect(await client.auth.getAccessToken({ rejectedToken: 'token-1' })).toBe('token-2')
+    expect(token.state.calls).toBe(2)
+  })
+
+  it('one caller aborting does not fail others waiting for the same token', async () => {
+    let release!: () => void
+    const gate = new Promise<void>(r => (release = r))
+    server.use(
+      http.post(`${BASE}/auth/token`, async () => {
+        await gate
+        return HttpResponse.json({ access_token: 'shared', token_type: 'Bearer', expires_in: 3600 })
+      }),
+    )
+    const client = makeClient()
+    const controller = new AbortController()
+
+    const first = client.auth.getAccessToken({ signal: controller.signal })
+    const second = client.auth.getAccessToken()
+    controller.abort(new Error('caller gave up'))
+    release()
+
+    await expect(first).rejects.toThrow('caller gave up')
+    await expect(second).resolves.toBe('shared')
+  })
+
+  it('caches tokens per scope in a shared token store', async () => {
+    const token = tokenEndpoint()
+    server.use(token.handler)
+    const tokenStore = new MemoryTokenStore()
+
+    const a = await makeClient({ tokenStore, scope: 'document:send' }).auth.getAccessToken()
+    const b = await makeClient({ tokenStore, scope: 'document:receive' }).auth.getAccessToken()
+    const c = await makeClient({ tokenStore, scope: 'document:send' }).auth.getAccessToken()
+
+    expect([a, b, c]).toEqual(['token-1', 'token-2', 'token-1'])
     expect(token.state.calls).toBe(2)
   })
 

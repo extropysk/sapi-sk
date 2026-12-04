@@ -1,5 +1,5 @@
 import { sha256Hex } from '../utils/checksum.js'
-import type { HttpClient } from '../http.js'
+import type { CallOptions, HttpClient } from '../http.js'
 import { inferDocumentTypeId, normalizeParticipantId, PEPPOL } from '../utils/peppol.js'
 import type {
   AcknowledgeResponse,
@@ -44,10 +44,6 @@ export interface SendDocumentInput {
   payloadEncoding?: string
   /** Default: computed. `false` to omit, a string to send your own. */
   checksum?: string | false
-}
-
-export interface CallOptions {
-  signal?: AbortSignal | undefined
 }
 
 export interface SendOptions extends CallOptions {

@@ -4,16 +4,23 @@ import type { RateLimitState } from './types.js'
 import type { Query } from './utils/http.js'
 import { attemptSignal, parseRateLimit, readBody, sleep, withQuery } from './utils/http.js'
 
+/** Per-call options of every API method. */
+export interface CallOptions {
+  signal?: AbortSignal | undefined
+}
+
+/** What the transport needs from the client config. */
+export type TransportOptions = Pick<ResolvedConfig, 'fetch' | 'retry' | 'timeoutMs'>
+
 /**
  * Supplies the Bearer token. `rejectedToken` is set after a 401: the server
  * refused that token, so return a different one.
  */
-export type GetToken = (options: {
-  signal?: AbortSignal | undefined
-  rejectedToken?: string | undefined
-}) => Promise<string>
+export type GetToken = (
+  options: CallOptions & { rejectedToken?: string | undefined },
+) => Promise<string>
 
-export interface RequestSpec {
+export interface RequestSpec extends CallOptions {
   method: 'GET' | 'POST'
   /** Path relative to the client's root URL, e.g. `/document/send`. */
   path: string
@@ -21,7 +28,6 @@ export interface RequestSpec {
   /** JSON body. Serialized once, before any await, so later mutation by the caller is harmless. */
   body?: unknown
   headers?: Record<string, string>
-  signal?: AbortSignal | undefined
 }
 
 /**
@@ -35,7 +41,7 @@ export class HttpClient {
   lastRateLimit: RateLimitState | null = null
 
   constructor(
-    private readonly config: ResolvedConfig,
+    private readonly config: TransportOptions,
     /** Absolute root that request paths are appended to. */
     readonly rootUrl: string,
     private readonly getToken?: GetToken,
