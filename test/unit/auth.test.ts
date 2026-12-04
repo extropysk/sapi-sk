@@ -1,0 +1,130 @@
+import { http, HttpResponse } from 'msw'
+import { describe, expect, it } from 'vitest'
+import { SapiError } from '../../src'
+import { BASE, makeClient, sapiError, server, tokenEndpoint, useServer } from './helpers'
+
+useServer()
+
+const receiveOk = () =>
+  http.get(`${BASE}/document/receive`, () => HttpResponse.json({ documents: [] }))
+
+describe('auth', () => {
+  it('requests a token once for concurrent calls and caches it', async () => {
+    const token = tokenEndpoint()
+    server.use(token.handler, receiveOk())
+    const client = makeClient({ scope: 'document:receive' })
+
+    await Promise.all([client.documents.list(), client.documents.list(), client.documents.list()])
+    await client.documents.list()
+
+    expect(token.state.calls).toBe(1)
+    expect(token.state.bodies[0]).toEqual({
+      grant_type: 'client_credentials',
+      client_id: 'client',
+      client_secret: 'secret',
+      scope: 'document:receive',
+    })
+  })
+
+  it('gets a new token and repeats once on 401', async () => {
+    const token = tokenEndpoint()
+    const seen: string[] = []
+    server.use(
+      token.handler,
+      http.get(`${BASE}/document/receive`, ({ request }) => {
+        const auth = request.headers.get('authorization') ?? ''
+        seen.push(auth)
+        if (auth === 'Bearer token-1') return sapiError(401, 'SAPI-AUTH-002', 'AUTH', false)
+        return HttpResponse.json({ documents: [] })
+      }),
+    )
+
+    await makeClient().documents.list()
+    expect(seen).toEqual(['Bearer token-1', 'Bearer token-2'])
+  })
+
+  it('renews with the refresh token, then falls back to client credentials', async () => {
+    const token = tokenEndpoint(undefined, { refresh_token: 'rt-1', expires_in: 1 })
+    const renewBodies: unknown[] = []
+    let renewOk = true
+    server.use(
+      token.handler,
+      receiveOk(),
+      http.post(`${BASE}/auth/renew`, async ({ request }) => {
+        renewBodies.push(await request.json())
+        if (!renewOk) return sapiError(401, 'SAPI-AUTH-002', 'AUTH', false)
+        return HttpResponse.json({
+          access_token: 'renewed',
+          token_type: 'Bearer',
+          expires_in: 1,
+          refresh_token: 'rt-2',
+        })
+      }),
+    )
+    const client = makeClient()
+
+    expect(await client.auth.getAccessToken()).toBe('token-1')
+    await new Promise(r => setTimeout(r, 5)) // 1 s token with 250 ms margin: still fresh
+    expect(await client.auth.getAccessToken()).toBe('token-1')
+
+    await new Promise(r => setTimeout(r, 800))
+    expect(await client.auth.getAccessToken()).toBe('renewed')
+    expect(renewBodies).toEqual([{ refresh_token: 'rt-1' }])
+
+    renewOk = false
+    await new Promise(r => setTimeout(r, 800))
+    expect(await client.auth.getAccessToken()).toBe('token-2')
+    expect(renewBodies).toEqual([{ refresh_token: 'rt-1' }, { refresh_token: 'rt-2' }])
+  })
+
+  it('surfaces bad credentials as a typed AUTH error without retrying', async () => {
+    let calls = 0
+    server.use(
+      http.post(`${BASE}/auth/token`, () => {
+        calls++
+        return sapiError(401, 'SAPI-AUTH-001', 'AUTH', false)
+      }),
+    )
+
+    const err = await makeClient()
+      .auth.getAccessToken()
+      .catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(SapiError)
+    expect(err).toMatchObject({ status: 401, category: 'AUTH', code: 'SAPI-AUTH-001' })
+    expect(calls).toBe(1)
+  })
+
+  it('does not wait out a lockout longer than maxDelayMs', async () => {
+    server.use(
+      http.post(`${BASE}/auth/token`, () =>
+        sapiError(423, 'SAPI-AUTH-005', 'AUTH', true, { 'Retry-After': '900' }),
+      ),
+    )
+    const err = await makeClient()
+      .auth.getAccessToken()
+      .catch((e: unknown) => e)
+    expect(err).toMatchObject({ code: 'SAPI-AUTH-005', retryAfter: 900 })
+  })
+
+  it('revokes the refresh token and forgets cached tokens', async () => {
+    const token = tokenEndpoint(undefined, { refresh_token: 'rt-1' })
+    let revoked: unknown
+    server.use(
+      token.handler,
+      http.post(`${BASE}/auth/revoke`, async ({ request }) => {
+        revoked = await request.json()
+        return HttpResponse.json({
+          success: true,
+          message: 'ok',
+          timestamp: '2026-12-04T00:00:00Z',
+        })
+      }),
+    )
+    const client = makeClient()
+    await client.auth.getAccessToken()
+
+    await expect(client.auth.revoke()).resolves.toMatchObject({ success: true })
+    expect(revoked).toEqual({ token: 'rt-1', token_type_hint: 'refresh_token' })
+    expect(await client.auth.getAccessToken()).toBe('token-2')
+  })
+})
