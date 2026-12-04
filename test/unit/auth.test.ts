@@ -26,6 +26,18 @@ describe('auth', () => {
     })
   })
 
+  it('replaces a rejected token only once', async () => {
+    const token = tokenEndpoint()
+    server.use(token.handler)
+    const client = makeClient()
+
+    expect(await client.auth.getAccessToken()).toBe('token-1')
+    expect(await client.auth.getAccessToken({ rejectedToken: 'token-1' })).toBe('token-2')
+    // Another caller rejecting the same stale token gets the replacement, no new request.
+    expect(await client.auth.getAccessToken({ rejectedToken: 'token-1' })).toBe('token-2')
+    expect(token.state.calls).toBe(2)
+  })
+
   it('gets a new token and repeats once on 401', async () => {
     const token = tokenEndpoint()
     const seen: string[] = []

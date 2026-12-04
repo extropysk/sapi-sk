@@ -10,6 +10,14 @@ export interface AuthCallOptions {
   signal?: AbortSignal | undefined
 }
 
+export interface GetAccessTokenOptions extends AuthCallOptions {
+  /**
+   * A token the server refused (401). Returns a different one: from the
+   * cache if another call already replaced it, otherwise a newly obtained one.
+   */
+  rejectedToken?: string | undefined
+}
+
 /**
  * Access tokens of the client: `client.auth`.
  *
@@ -31,9 +39,11 @@ export class AuthApi {
   }
 
   /** A valid access token (cached, renewed when close to expiry). */
-  async getAccessToken(options: AuthCallOptions = {}): Promise<string> {
+  async getAccessToken(options: GetAccessTokenOptions = {}): Promise<string> {
     const cached = await this.config.tokenStore.get(this.key)
-    if (cached && this.isFresh(cached)) return cached.accessToken
+    if (cached && cached.accessToken !== options.rejectedToken && this.isFresh(cached)) {
+      return cached.accessToken
+    }
 
     if (!this.inflight) {
       this.inflight = this.obtain(cached, options.signal).finally(() => {
@@ -44,11 +54,14 @@ export class AuthApi {
   }
 
   /** `GET /auth/token/status` for the current access token. */
-  status(options: AuthCallOptions = {}): Promise<TokenStatus> {
+  async status(options: AuthCallOptions = {}): Promise<TokenStatus> {
+    // The only auth endpoint that needs a Bearer token; the auth transport
+    // has no token source (it is the token source), so add it here.
+    const token = await this.getAccessToken(options)
     return this.http.request<TokenStatus>({
       method: 'GET',
-      base: 'auth',
       path: '/token/status',
+      headers: { Authorization: `Bearer ${token}` },
       signal: options.signal,
     })
   }
@@ -63,24 +76,10 @@ export class AuthApi {
     if (!cached?.refreshToken) return undefined
     return this.http.request<RevokeResponse>({
       method: 'POST',
-      base: 'auth',
       path: '/revoke',
       body: { token: cached.refreshToken, token_type_hint: 'refresh_token' },
-      auth: false,
       signal: options.signal,
     })
-  }
-
-  /**
-   * Drop an access token the server refused (401), so the next call gets a
-   * new one. The refresh token is kept: it may still be valid.
-   * @internal Used by the HTTP layer.
-   */
-  async invalidate(token: string): Promise<void> {
-    const cached = await this.config.tokenStore.get(this.key)
-    if (cached?.accessToken === token) {
-      await this.config.tokenStore.set(this.key, { ...cached, expiresAt: 0 })
-    }
   }
 
   private isFresh(token: StoredToken): boolean {
@@ -105,10 +104,8 @@ export class AuthApi {
       try {
         response = await this.http.request<TokenResponse>({
           method: 'POST',
-          base: 'auth',
           path: '/renew',
           body: { refresh_token: cached.refreshToken },
-          auth: false,
           signal,
         })
       } catch (err) {
@@ -119,7 +116,6 @@ export class AuthApi {
 
     response ??= await this.http.request<TokenResponse>({
       method: 'POST',
-      base: 'auth',
       path: '/token',
       body: {
         grant_type: 'client_credentials',
@@ -127,7 +123,6 @@ export class AuthApi {
         client_secret: this.config.clientSecret,
         ...(this.config.scope ? { scope: this.config.scope } : {}),
       },
-      auth: false,
       signal,
     })
 

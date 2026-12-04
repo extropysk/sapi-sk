@@ -4,8 +4,7 @@
     "types": [],
     "noEmit": false,
     "declaration": true,
-    "emitDeclarationOnly": true,
-    "stripInternal": true
+    "emitDeclarationOnly": true
   },
   "include": ["src"]
 }
