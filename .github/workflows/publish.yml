@@ -8,6 +8,12 @@ on:
 jobs:
   publish-npm:
     runs-on: ubuntu-latest
+    # semantic-release pushes the release commit and tag, creates the GitHub
+    # release and comments on released issues/PRs.
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
