@@ -1,22 +1,11 @@
+import { AuthApi } from './api/auth.js'
+import { DocumentsApi } from './api/documents.js'
 import { TokenManager } from './auth/tokenManager.js'
 import type { ResolvedConfig, SapiClientOptions } from './config.js'
 import { resolveConfig } from './config.js'
-import { DocumentsApi } from './documents.js'
 import { HttpClient } from './http.js'
-import { parseParticipantId } from './peppol.js'
-import type { ParticipantId, RateLimitState, RevokeResponse, TokenStatus } from './types.js'
-
-export interface AuthApi {
-  /** A valid access token (cached, renewed when close to expiry). */
-  getAccessToken(options?: { signal?: AbortSignal }): Promise<string>
-  /** `GET /auth/token/status`. */
-  status(options?: { signal?: AbortSignal }): Promise<TokenStatus>
-  /**
-   * `POST /auth/revoke` for the refresh token, and forget cached tokens.
-   * Resolves `undefined` when no refresh token was held.
-   */
-  revoke(options?: { signal?: AbortSignal }): Promise<RevokeResponse | undefined>
-}
+import type { ParticipantId, RateLimitState } from './types.js'
+import { parseParticipantId } from './utils/peppol.js'
 
 export interface ParticipantScope {
   readonly participantId: ParticipantId
@@ -42,12 +31,8 @@ export class SapiClient {
     const tokens = new TokenManager(this.config, this.http)
     this.http.setTokenSource(tokens)
 
-    this.auth = {
-      getAccessToken: o => tokens.getAccessToken(o?.signal),
-      status: o => tokens.status(o?.signal),
-      revoke: o => tokens.revoke(o?.signal),
-    }
-    this.documents = new DocumentsApi(this.http, this.config.baseUrl, this.config.participantId)
+    this.auth = new AuthApi(tokens)
+    this.documents = new DocumentsApi(this.http, this.config.participantId)
 
     const scopes = new Map<ParticipantId, ParticipantScope>()
     this.participants = {
@@ -55,10 +40,7 @@ export class SapiClient {
         parseParticipantId(participantId)
         let scope = scopes.get(participantId)
         if (!scope) {
-          scope = {
-            participantId,
-            documents: new DocumentsApi(this.http, this.config.baseUrl, participantId),
-          }
+          scope = { participantId, documents: new DocumentsApi(this.http, participantId) }
           scopes.set(participantId, scope)
         }
         return scope

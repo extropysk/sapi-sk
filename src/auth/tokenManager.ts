@@ -49,7 +49,8 @@ export class TokenManager implements TokenSource {
   async status(signal?: AbortSignal): Promise<TokenStatus> {
     return this.http.request<TokenStatus>({
       method: 'GET',
-      url: `${this.config.authUrl}/token/status`,
+      base: 'auth',
+      path: '/token/status',
       signal,
     })
   }
@@ -61,7 +62,8 @@ export class TokenManager implements TokenSource {
     if (!cached?.refreshToken) return undefined
     return this.http.request<RevokeResponse>({
       method: 'POST',
-      url: `${this.config.authUrl}/revoke`,
+      base: 'auth',
+      path: '/revoke',
       body: { token: cached.refreshToken, token_type_hint: 'refresh_token' },
       auth: false,
       signal,
@@ -90,7 +92,8 @@ export class TokenManager implements TokenSource {
       try {
         response = await this.http.request<TokenResponse>({
           method: 'POST',
-          url: `${this.config.authUrl}/renew`,
+          base: 'auth',
+          path: '/renew',
           body: { refresh_token: cached.refreshToken },
           auth: false,
           signal,
@@ -103,7 +106,8 @@ export class TokenManager implements TokenSource {
 
     response ??= await this.http.request<TokenResponse>({
       method: 'POST',
-      url: `${this.config.authUrl}/token`,
+      base: 'auth',
+      path: '/token',
       body: {
         grant_type: 'client_credentials',
         client_id: this.config.clientId,

@@ -1,6 +1,8 @@
 import type { ResolvedConfig } from './config.js'
 import { SapiError, errorFromResponse, networkError } from './errors.js'
 import type { RateLimitState } from './types.js'
+import type { Query } from './utils/http.js'
+import { attemptSignal, parseRateLimit, readBody, sleep, withQuery } from './utils/http.js'
 
 export interface TokenSource {
   getAccessToken(signal?: AbortSignal): Promise<string>
@@ -10,64 +12,17 @@ export interface TokenSource {
 
 export interface RequestSpec {
   method: 'GET' | 'POST'
-  /** Absolute URL. */
-  url: string
-  query?: Record<string, string | number | undefined>
+  /** Path relative to the base URL, e.g. `/document/send`. */
+  path: string
+  /** Which root `path` is relative to: `api` (`baseUrl`, default) or `auth` (`authUrl`). */
+  base?: 'api' | 'auth'
+  query?: Query
   /** JSON body. Serialized once, before any await, so later mutation by the caller is harmless. */
   body?: unknown
   headers?: Record<string, string>
   /** Send `Authorization: Bearer`. Default `true`. */
   auth?: boolean
   signal?: AbortSignal | undefined
-}
-
-function withQuery(url: string, query: RequestSpec['query']): string {
-  if (!query) return url
-  const qs = new URLSearchParams()
-  for (const [k, v] of Object.entries(query)) if (v !== undefined) qs.set(k, String(v))
-  const s = qs.toString()
-  return s ? `${url}?${s}` : url
-}
-
-function parseRateLimit(headers: Headers): RateLimitState | null {
-  const limit = Number(headers.get('x-ratelimit-limit'))
-  const remaining = Number(headers.get('x-ratelimit-remaining'))
-  const reset = Number(headers.get('x-ratelimit-reset'))
-  if (!headers.has('x-ratelimit-limit') || ![limit, remaining, reset].every(Number.isFinite)) {
-    return null
-  }
-  return { limit, remaining, resetAt: new Date(reset * 1000) }
-}
-
-function sleep(ms: number, signal?: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(done, ms)
-    function done() {
-      signal?.removeEventListener('abort', abort)
-      resolve()
-    }
-    function abort() {
-      clearTimeout(timer)
-      reject(signal?.reason)
-    }
-    signal?.addEventListener('abort', abort, { once: true })
-  })
-}
-
-function attemptSignal(timeoutMs: number, user?: AbortSignal): AbortSignal {
-  const timeout = AbortSignal.timeout(timeoutMs)
-  if (!user) return timeout
-  return typeof AbortSignal.any === 'function' ? AbortSignal.any([user, timeout]) : user
-}
-
-async function readBody(res: Response): Promise<unknown> {
-  const text = await res.text()
-  if (text === '') return undefined
-  try {
-    return JSON.parse(text)
-  } catch {
-    return text
-  }
 }
 
 export class HttpClient {
@@ -87,7 +42,8 @@ export class HttpClient {
   }
 
   async request<T>(spec: RequestSpec): Promise<T> {
-    const url = withQuery(spec.url, spec.query)
+    const root = spec.base === 'auth' ? this.config.authUrl : this.config.baseUrl
+    const url = withQuery(`${root}${spec.path}`, spec.query)
     const body = spec.body === undefined ? undefined : JSON.stringify(spec.body)
     const useAuth = spec.auth !== false
     const { maxRetries, maxDelayMs } = this.config.retry

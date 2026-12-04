@@ -1,8 +1,10 @@
 export { SapiClient, createSapiClient } from './client.js'
-export type { AuthApi, ParticipantScope } from './client.js'
+export type { ParticipantScope } from './client.js'
 export type { SapiClientOptions, RetryOptions } from './config.js'
-export { DocumentsApi } from './documents.js'
-export type { SendDocumentInput, SendOptions, CallOptions, IterateParams } from './documents.js'
+export { AuthApi } from './api/auth.js'
+export type { AuthCallOptions } from './api/auth.js'
+export { DocumentsApi } from './api/documents.js'
+export type { SendDocumentInput, SendOptions, CallOptions, IterateParams } from './api/documents.js'
 export { SapiError, SapiRejectedError } from './errors.js'
 export type { SapiErrorKind } from './errors.js'
 export { MemoryTokenStore } from './auth/tokenStore.js'
@@ -13,7 +15,7 @@ export {
   parseParticipantId,
   normalizeParticipantId,
   inferDocumentTypeId,
-} from './peppol.js'
-export type { ParsedParticipantId } from './peppol.js'
-export { sha256Hex } from './checksum.js'
+} from './utils/peppol.js'
+export type { ParsedParticipantId } from './utils/peppol.js'
+export { sha256Hex } from './utils/checksum.js'
 export type * from './types.js'

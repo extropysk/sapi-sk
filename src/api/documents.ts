@@ -1,6 +1,6 @@
-import { sha256Hex } from './checksum.js'
-import type { HttpClient } from './http.js'
-import { inferDocumentTypeId, normalizeParticipantId, PEPPOL } from './peppol.js'
+import { sha256Hex } from '../utils/checksum.js'
+import type { HttpClient } from '../http.js'
+import { inferDocumentTypeId, normalizeParticipantId, PEPPOL } from '../utils/peppol.js'
 import type {
   AcknowledgeResponse,
   DocumentMetadata,
@@ -10,8 +10,8 @@ import type {
   ReceivedDocumentListResponse,
   SendDocumentRequest,
   SendDocumentResponse,
-} from './types.js'
-import { SapiRejectedError } from './errors.js'
+} from '../types.js'
+import { SapiRejectedError } from '../errors.js'
 
 const MAX_PAYLOAD_BYTES = 10 * 1024 * 1024
 
@@ -65,7 +65,6 @@ export type IterateParams = Omit<ListReceivedDocumentsParams, 'pageToken'> & Cal
 export class DocumentsApi {
   constructor(
     private readonly http: HttpClient,
-    private readonly baseUrl: string,
     private readonly participantId: ParticipantId | undefined,
   ) {}
 
@@ -130,7 +129,7 @@ export class DocumentsApi {
     const body = await this.buildSendRequest(input)
     const response = await this.http.request<SendDocumentResponse>({
       method: 'POST',
-      url: `${this.baseUrl}/document/send`,
+      path: `/document/send`,
       headers: {
         ...this.headers(),
         'Idempotency-Key': options.idempotencyKey ?? globalThis.crypto.randomUUID(),
@@ -149,7 +148,7 @@ export class DocumentsApi {
   ): Promise<ReceivedDocumentListResponse> {
     const page = await this.http.request<ReceivedDocumentListResponse>({
       method: 'GET',
-      url: `${this.baseUrl}/document/receive`,
+      path: `/document/receive`,
       query: { pageToken: params.pageToken, limit: params.limit, status: params.status },
       headers: this.headers(),
       signal: options.signal,
@@ -175,7 +174,7 @@ export class DocumentsApi {
   ): Promise<ReceivedDocumentDetailResponse> {
     const detail = await this.http.request<ReceivedDocumentDetailResponse>({
       method: 'GET',
-      url: `${this.baseUrl}/document/receive/${encodeURIComponent(documentId)}`,
+      path: `/document/receive/${encodeURIComponent(documentId)}`,
       headers: this.headers(),
       signal: options.signal,
     })
@@ -186,7 +185,7 @@ export class DocumentsApi {
   async acknowledge(documentId: string, options: CallOptions = {}): Promise<AcknowledgeResponse> {
     return this.http.request<AcknowledgeResponse>({
       method: 'POST',
-      url: `${this.baseUrl}/document/receive/${encodeURIComponent(documentId)}/acknowledge`,
+      path: `/document/receive/${encodeURIComponent(documentId)}/acknowledge`,
       headers: this.headers(),
       signal: options.signal,
     })

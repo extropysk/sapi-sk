@@ -1,4 +1,4 @@
-import type { ParticipantId } from './types.js'
+import type { ParticipantId } from '../types.js'
 
 /** Common Peppol identifiers for Slovak e-invoicing (Peppol BIS Billing 3.0). */
 export const PEPPOL = {
