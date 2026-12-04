@@ -1,6 +1,5 @@
 import { AuthApi } from './api/auth.js'
 import { DocumentsApi } from './api/documents.js'
-import { TokenManager } from './auth/tokenManager.js'
 import type { ResolvedConfig, SapiClientOptions } from './config.js'
 import { resolveConfig } from './config.js'
 import { HttpClient } from './http.js'
@@ -28,10 +27,9 @@ export class SapiClient {
     if (this.config.participantId) parseParticipantId(this.config.participantId)
 
     this.http = new HttpClient(this.config)
-    const tokens = new TokenManager(this.config, this.http)
-    this.http.setTokenSource(tokens)
+    this.auth = new AuthApi(this.config, this.http)
+    this.http.setTokenSource(this.auth)
 
-    this.auth = new AuthApi(tokens)
     this.documents = new DocumentsApi(this.http, this.config.participantId)
 
     const scopes = new Map<ParticipantId, ParticipantScope>()

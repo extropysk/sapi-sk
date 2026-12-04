@@ -1,5 +1,5 @@
-import type { TokenStore } from './auth/tokenStore.js'
-import { MemoryTokenStore } from './auth/tokenStore.js'
+import type { TokenStore } from './utils/tokenStore.js'
+import { MemoryTokenStore } from './utils/tokenStore.js'
 import type { ParticipantId } from './types.js'
 
 export interface RetryOptions {

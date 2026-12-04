@@ -7,8 +7,8 @@ export { DocumentsApi } from './api/documents.js'
 export type { SendDocumentInput, SendOptions, CallOptions, IterateParams } from './api/documents.js'
 export { SapiError, SapiRejectedError } from './errors.js'
 export type { SapiErrorKind } from './errors.js'
-export { MemoryTokenStore } from './auth/tokenStore.js'
-export type { TokenStore, StoredToken } from './auth/tokenStore.js'
+export { MemoryTokenStore } from './utils/tokenStore.js'
+export type { TokenStore, StoredToken } from './utils/tokenStore.js'
 export {
   PEPPOL,
   formatParticipantId,

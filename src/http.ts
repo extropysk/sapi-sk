@@ -5,7 +5,7 @@ import type { Query } from './utils/http.js'
 import { attemptSignal, parseRateLimit, readBody, sleep, withQuery } from './utils/http.js'
 
 export interface TokenSource {
-  getAccessToken(signal?: AbortSignal): Promise<string>
+  getAccessToken(options?: { signal?: AbortSignal | undefined }): Promise<string>
   /** Drop a token the server refused, so the next call fetches a new one. */
   invalidate(token: string): Promise<void>
 }
@@ -57,7 +57,7 @@ export class HttpClient {
       let token: string | undefined
       if (useAuth) {
         if (!this.tokens) throw new Error('SapiClient: no token source configured')
-        token = await this.tokens.getAccessToken(spec.signal)
+        token = await this.tokens.getAccessToken({ signal: spec.signal })
         headers.Authorization = `Bearer ${token}`
       }
 
