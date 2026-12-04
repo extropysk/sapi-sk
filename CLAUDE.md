@@ -12,7 +12,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - **Lint**: `yarn lint`
 - **Format**: `yarn format`
 - **Test**: `yarn test` (watch) / `yarn test:run` — unit tests with msw, no network
-- **Integration**: `yarn test:integration` — needs `SAPI_*` vars in `.env.local` (see `.env.example`); skipped without them. Sending is opt-in (`SAPI_ENABLE_SEND=1`) because it costs credits.
+- **Integration**: `yarn test:integration` — needs `SAPI_*` vars in `.env.local` (see `.env.example`); skipped without them. The send test runs only when `SAPI_RECEIVER_PARTICIPANT_ID` is set, because it costs credits.
 
 ## Architecture
 

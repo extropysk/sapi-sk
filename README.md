@@ -71,7 +71,7 @@ yarn lint
 yarn build             # dist/: index.js (ESM), index.cjs, .d.ts
 ```
 
-Integration tests are provider-neutral and skip without credentials. Sending is opt-in (`SAPI_ENABLE_SEND=1`) because it costs credits on eFaktura.
+Integration tests are provider-neutral and skip without credentials. The send test runs only when `SAPI_RECEIVER_PARTICIPANT_ID` is set, because it costs credits on eFaktura.
 
 ## Known gaps in SAPI-SK 1.0
 

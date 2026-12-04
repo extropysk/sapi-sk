@@ -11,8 +11,7 @@ const env = process.env
 const configured = Boolean(
   env.SAPI_BASE_URL && env.SAPI_CLIENT_ID && env.SAPI_CLIENT_SECRET && env.SAPI_PARTICIPANT_ID,
 )
-const sendEnabled =
-  configured && env.SAPI_ENABLE_SEND === '1' && Boolean(env.SAPI_RECEIVER_PARTICIPANT_ID)
+const sendEnabled = configured && Boolean(env.SAPI_RECEIVER_PARTICIPANT_ID)
 
 const client = () =>
   createSapiClient({
@@ -20,7 +19,6 @@ const client = () =>
     clientId: env.SAPI_CLIENT_ID!,
     clientSecret: env.SAPI_CLIENT_SECRET!,
     participantId: env.SAPI_PARTICIPANT_ID!,
-    ...(env.SAPI_SCOPE ? { scope: env.SAPI_SCOPE } : {}),
   })
 
 describe.skipIf(!configured)('SAPI-SK integration', () => {
@@ -77,42 +75,45 @@ describe.skipIf(!configured)('SAPI-SK integration', () => {
     })
   })
 
-  describe.skipIf(!sendEnabled)('send (costs credits, SAPI_ENABLE_SEND=1)', () => {
-    it('sends an invoice and replays idempotently', async () => {
-      // Unique per run: eFaktura also deduplicates by content.
-      const invoiceId = `SAPI-IT-${Date.now()}`
-      const payload = bisInvoice({
-        invoiceId,
-        sender: env.SAPI_PARTICIPANT_ID!,
-        receiver: env.SAPI_RECEIVER_PARTICIPANT_ID!,
+  describe.skipIf(!sendEnabled)(
+    'send (costs credits, runs when SAPI_RECEIVER_PARTICIPANT_ID is set)',
+    () => {
+      it('sends an invoice and replays idempotently', async () => {
+        // Unique per run: eFaktura also deduplicates by content.
+        const invoiceId = `SAPI-IT-${Date.now()}`
+        const payload = bisInvoice({
+          invoiceId,
+          sender: env.SAPI_PARTICIPANT_ID!,
+          receiver: env.SAPI_RECEIVER_PARTICIPANT_ID!,
+        })
+        const input = {
+          metadata: {
+            documentId: invoiceId,
+            receiverParticipantId: env.SAPI_RECEIVER_PARTICIPANT_ID!,
+            // Fixed, so the replay below sends a byte-identical body.
+            creationDateTime: new Date().toISOString(),
+          },
+          payload,
+        }
+        const idempotencyKey = crypto.randomUUID()
+
+        const first = await sapi.documents.send(input, { idempotencyKey })
+        expect(first.status).toBe('ACCEPTED')
+        expect(first.providerDocumentId).toBeTruthy()
+
+        // Same key + same body: the stored response, nothing sent twice.
+        const replay = await sapi.documents.send(input, { idempotencyKey })
+        expect(replay.providerDocumentId).toBe(first.providerDocumentId)
+
+        // Same key + different body: 409.
+        const conflict = await sapi.documents
+          .send(
+            { ...input, metadata: { ...input.metadata, documentId: `${invoiceId}-X` } },
+            { idempotencyKey },
+          )
+          .catch((e: unknown) => e)
+        expect(conflict).toMatchObject({ status: 409, category: 'PROCESSING' })
       })
-      const input = {
-        metadata: {
-          documentId: invoiceId,
-          receiverParticipantId: env.SAPI_RECEIVER_PARTICIPANT_ID!,
-          // Fixed, so the replay below sends a byte-identical body.
-          creationDateTime: new Date().toISOString(),
-        },
-        payload,
-      }
-      const idempotencyKey = crypto.randomUUID()
-
-      const first = await sapi.documents.send(input, { idempotencyKey })
-      expect(first.status).toBe('ACCEPTED')
-      expect(first.providerDocumentId).toBeTruthy()
-
-      // Same key + same body: the stored response, nothing sent twice.
-      const replay = await sapi.documents.send(input, { idempotencyKey })
-      expect(replay.providerDocumentId).toBe(first.providerDocumentId)
-
-      // Same key + different body: 409.
-      const conflict = await sapi.documents
-        .send(
-          { ...input, metadata: { ...input.metadata, documentId: `${invoiceId}-X` } },
-          { idempotencyKey },
-        )
-        .catch((e: unknown) => e)
-      expect(conflict).toMatchObject({ status: 409, category: 'PROCESSING' })
-    })
-  })
+    },
+  )
 })
