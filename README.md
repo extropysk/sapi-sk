@@ -78,4 +78,3 @@ Integration tests are provider-neutral and skip without credentials. The send te
 
 - `TokenResponse` has no `refresh_token` in the schema, though `/auth/renew` needs one (typed here as optional).
 - No error code catalogue, no rate limits, no status of sent documents, no webhooks.
-- The published `openapi.json` had a trailing comma (fixed in the local copy).
