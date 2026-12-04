@@ -2,7 +2,7 @@
 
 Provider-independent TypeScript client for **SAPI-SK 1.0**, the standard interface of Slovak Peppol access points ([sapi-sk.sk](https://www.sapi-sk.sk), local copy of the spec in [`spec/openapi.json`](spec/openapi.json)).
 
-There is no provider code: any compliant access point is configured with its URL and credentials. No runtime dependencies (native `fetch` and WebCrypto), Node ≥ 20 and browsers, ESM and CJS.
+There is no provider code: any compliant access point is configured with its URL and credentials. No runtime dependencies (native `fetch` and WebCrypto), Node ≥ 22 and browsers, ESM and CJS.
 
 ```ts
 import { createSapiClient } from '@extropysk/sapi-sk'
