@@ -106,6 +106,21 @@ describe('auth', () => {
     expect(err).toMatchObject({ code: 'SAPI-AUTH-005', retryAfter: 900 })
   })
 
+  it('does not blindly retry a lockout without Retry-After', async () => {
+    let calls = 0
+    server.use(
+      http.post(`${BASE}/auth/token`, () => {
+        calls++
+        return sapiError(423, 'SAPI-AUTH-005', 'AUTH', true)
+      }),
+    )
+    const err = await makeClient()
+      .auth.getAccessToken()
+      .catch((e: unknown) => e)
+    expect(err).toMatchObject({ status: 423, code: 'SAPI-AUTH-005' })
+    expect(calls).toBe(1)
+  })
+
   it('revokes the refresh token and forgets cached tokens', async () => {
     const token = tokenEndpoint(undefined, { refresh_token: 'rt-1' })
     let revoked: unknown

@@ -3,7 +3,7 @@
  * (see .env.example). Provider-neutral: point it at another provider to check
  * compatibility. Skipped when credentials are missing.
  */
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 import { createSapiClient, SapiError } from '../../src'
 import { bisInvoice } from '../fixtures/invoice'
 
@@ -23,6 +23,12 @@ const client = () =>
 
 describe.skipIf(!configured)('SAPI-SK integration', () => {
   const sapi = configured ? client() : (undefined as never)
+
+  // One token request up front: with bad credentials every test would try
+  // again, and providers lock the client after a few failures (eFaktura: 5).
+  beforeAll(async () => {
+    await sapi.auth.getAccessToken()
+  })
 
   describe('auth', () => {
     it('obtains an access token', async () => {
@@ -54,10 +60,10 @@ describe.skipIf(!configured)('SAPI-SK integration', () => {
       expect(Array.isArray(page.documents)).toBe(true)
     })
 
-    it('returns a VALIDATION/AUTH error for an unknown document', async () => {
+    it('returns 404 VALIDATION for an unknown document', async () => {
       const err = await sapi.documents.get('does-not-exist-0000').catch((e: unknown) => e)
       expect(err).toBeInstanceOf(SapiError)
-      expect((err as SapiError).status).toBeGreaterThanOrEqual(400)
+      expect(err).toMatchObject({ status: 404, category: 'VALIDATION' })
     })
 
     it('reads and acknowledges the oldest unacknowledged document, if any', async () => {
@@ -75,45 +81,80 @@ describe.skipIf(!configured)('SAPI-SK integration', () => {
     })
   })
 
-  describe.skipIf(!sendEnabled)(
-    'send (costs credits, runs when SAPI_RECEIVER_PARTICIPANT_ID is set)',
-    () => {
-      it('sends an invoice and replays idempotently', async () => {
-        // Unique per run: eFaktura also deduplicates by content.
-        const invoiceId = `SAPI-IT-${Date.now()}`
-        const payload = bisInvoice({
-          invoiceId,
-          sender: env.SAPI_PARTICIPANT_ID!,
-          receiver: env.SAPI_RECEIVER_PARTICIPANT_ID!,
-        })
-        const input = {
-          metadata: {
-            documentId: invoiceId,
-            receiverParticipantId: env.SAPI_RECEIVER_PARTICIPANT_ID!,
-            // Fixed, so the replay below sends a byte-identical body.
-            creationDateTime: new Date().toISOString(),
-          },
-          payload,
-        }
-        const idempotencyKey = crypto.randomUUID()
+  describe.skipIf(!sendEnabled)('send (runs when SAPI_RECEIVER_PARTICIPANT_ID is set)', () => {
+    let sent: { invoiceId: string; providerDocumentId: string } | undefined
 
-        const first = await sapi.documents.send(input, { idempotencyKey })
-        expect(first.status).toBe('ACCEPTED')
-        expect(first.providerDocumentId).toBeTruthy()
-
-        // Same key + same body: the stored response, nothing sent twice.
-        const replay = await sapi.documents.send(input, { idempotencyKey })
-        expect(replay.providerDocumentId).toBe(first.providerDocumentId)
-
-        // Same key + different body: 409.
-        const conflict = await sapi.documents
-          .send(
-            { ...input, metadata: { ...input.metadata, documentId: `${invoiceId}-X` } },
-            { idempotencyKey },
-          )
-          .catch((e: unknown) => e)
-        expect(conflict).toMatchObject({ status: 409, category: 'PROCESSING' })
+    it('sends an invoice and replays idempotently', async () => {
+      // Unique per run: eFaktura also deduplicates by content.
+      const invoiceId = `SAPI-IT-${Date.now()}`
+      const payload = bisInvoice({
+        invoiceId,
+        sender: env.SAPI_PARTICIPANT_ID!,
+        receiver: env.SAPI_RECEIVER_PARTICIPANT_ID!,
       })
-    },
-  )
+      const input = {
+        metadata: {
+          documentId: invoiceId,
+          receiverParticipantId: env.SAPI_RECEIVER_PARTICIPANT_ID!,
+          // Fixed, so the replay below sends a byte-identical body.
+          creationDateTime: new Date().toISOString(),
+        },
+        payload,
+      }
+      const idempotencyKey = crypto.randomUUID()
+
+      const first = await sapi.documents.send(input, { idempotencyKey })
+      expect(first.status).toBe('ACCEPTED')
+      expect(first.providerDocumentId).toBeTruthy()
+
+      // Same key + same body: the stored response, nothing sent twice.
+      const replay = await sapi.documents.send(input, { idempotencyKey })
+      expect(replay.providerDocumentId).toBe(first.providerDocumentId)
+
+      // Same key + different body: 409.
+      const conflict = await sapi.documents
+        .send(
+          { ...input, metadata: { ...input.metadata, documentId: `${invoiceId}-X` } },
+          { idempotencyKey },
+        )
+        .catch((e: unknown) => e)
+      expect(conflict).toMatchObject({ status: 409, category: 'PROCESSING' })
+      sent = { invoiceId, providerDocumentId: first.providerDocumentId }
+    })
+
+    it('delivers the invoice to the receiver, who reads and acknowledges it', async () => {
+      expect(sent, 'send test must pass first').toBeDefined()
+      // Needs the same credentials to have access to the receiver as well.
+      const inbox = sapi.participants.for(env.SAPI_RECEIVER_PARTICIPANT_ID!).documents
+      const marker = `<cbc:ID>${sent!.invoiceId}</cbc:ID>`
+      const checked = new Set<string>()
+
+      // Delivery is asynchronous. The received documentId is assigned by the
+      // access point, so match on the invoice number inside the payload.
+      let found: { documentId: string; payload: string } | undefined
+      const deadline = Date.now() + 90_000
+      while (!found && Date.now() < deadline) {
+        for await (const doc of inbox.iterate({ status: 'RECEIVED' })) {
+          if (checked.has(doc.documentId)) continue
+          checked.add(doc.documentId)
+          const detail = await inbox.get(doc.documentId)
+          if (detail.payload.includes(marker)) {
+            found = { documentId: doc.documentId, payload: detail.payload }
+            break
+          }
+        }
+        if (!found) await new Promise(r => setTimeout(r, 3_000))
+      }
+      expect(found, `invoice ${sent!.invoiceId} not delivered within 90 s`).toBeDefined()
+
+      const ack = await inbox.acknowledge(found!.documentId)
+      expect(ack).toMatchObject({ documentId: found!.documentId, status: 'ACKNOWLEDGED' })
+      // Idempotent: the same timestamp again.
+      const again = await inbox.acknowledge(found!.documentId)
+      expect(again.acknowledgedDateTime).toBe(ack.acknowledgedDateTime)
+
+      const acknowledged = await inbox.list({ status: 'ACKNOWLEDGED', limit: 100 })
+      expect(acknowledged.documents.map(d => d.documentId)).toContain(found!.documentId)
+    }, 120_000)
+  })
 })

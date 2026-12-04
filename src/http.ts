@@ -133,8 +133,13 @@ export class HttpClient {
         error = cause instanceof SapiError ? cause : networkError(cause)
       }
 
+      // A retryable AUTH error (e.g. 423 lockout) is only waited out when the
+      // server says how long; blind retries would just extend the lockout.
+      const blindAuthRetry = error.category === 'AUTH' && error.retryAfter === undefined
       const delay = this.backoff(attempt, error)
-      if (!error.retryable || attempt >= maxRetries || delay > maxDelayMs) throw error
+      if (!error.retryable || blindAuthRetry || attempt >= maxRetries || delay > maxDelayMs) {
+        throw error
+      }
       await sleep(delay, spec.signal)
       attempt++
     }
