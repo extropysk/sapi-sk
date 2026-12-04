@@ -175,6 +175,29 @@ describe('documents.send', () => {
 })
 
 describe('documents receive', () => {
+  it('normalizes participant ids of received documents', async () => {
+    const raw = {
+      ...meta('a'),
+      senderParticipantId: 'iso6523-actorid-upis::9915:2121818105',
+      receiverParticipantId: ' 9915:1085995218 ',
+    }
+    server.use(
+      tokenEndpoint().handler,
+      http.get(`${BASE}/document/receive`, () => HttpResponse.json({ documents: [raw] })),
+      http.get(`${BASE}/document/receive/:id`, () =>
+        HttpResponse.json({ metadata: raw, payload: INVOICE_XML, payloadFormat: 'XML' }),
+      ),
+    )
+    const docs = makeClient().documents
+    const expected = {
+      senderParticipantId: '9915:2121818105',
+      receiverParticipantId: '9915:1085995218',
+    }
+
+    expect((await docs.list()).documents[0]).toMatchObject(expected)
+    expect((await docs.get('a')).metadata).toMatchObject(expected)
+  })
+
   it('iterates all pages in order', async () => {
     const tokens: (string | null)[] = []
     server.use(

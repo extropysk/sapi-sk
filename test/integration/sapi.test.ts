@@ -139,6 +139,10 @@ describe.skipIf(!configured)('SAPI-SK integration', () => {
           checked.add(doc.documentId)
           const detail = await inbox.get(doc.documentId)
           if (detail.payload.includes(marker)) {
+            // Normalized to `<scheme>:<value>` whatever prefix the provider adds.
+            expect(doc.senderParticipantId).toBe(env.SAPI_PARTICIPANT_ID)
+            expect(detail.metadata.senderParticipantId).toBe(env.SAPI_PARTICIPANT_ID)
+            expect(detail.metadata.receiverParticipantId).toBe(env.SAPI_RECEIVER_PARTICIPANT_ID)
             found = { documentId: doc.documentId, payload: detail.payload }
             break
           }

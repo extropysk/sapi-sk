@@ -1,6 +1,6 @@
 import { sha256Hex } from './checksum.js'
 import type { HttpClient } from './http.js'
-import { inferDocumentTypeId, PEPPOL } from './peppol.js'
+import { inferDocumentTypeId, normalizeParticipantId, PEPPOL } from './peppol.js'
 import type {
   AcknowledgeResponse,
   DocumentMetadata,
@@ -14,6 +14,15 @@ import type {
 import { SapiRejectedError } from './errors.js'
 
 const MAX_PAYLOAD_BYTES = 10 * 1024 * 1024
+
+/** Participant ids of received documents in `<scheme>:<value>` form, whatever the provider sent. */
+function normalizeMetadata<T extends DocumentMetadata>(metadata: T): T {
+  return {
+    ...metadata,
+    senderParticipantId: normalizeParticipantId(metadata.senderParticipantId ?? ''),
+    receiverParticipantId: normalizeParticipantId(metadata.receiverParticipantId ?? ''),
+  }
+}
 
 /**
  * `SendDocumentRequest` with sensible defaults: only `documentId`,
@@ -138,13 +147,14 @@ export class DocumentsApi {
     params: ListReceivedDocumentsParams = {},
     options: CallOptions = {},
   ): Promise<ReceivedDocumentListResponse> {
-    return this.http.request<ReceivedDocumentListResponse>({
+    const page = await this.http.request<ReceivedDocumentListResponse>({
       method: 'GET',
       url: `${this.baseUrl}/document/receive`,
       query: { pageToken: params.pageToken, limit: params.limit, status: params.status },
       headers: this.headers(),
       signal: options.signal,
     })
+    return { ...page, documents: (page.documents ?? []).map(normalizeMetadata) }
   }
 
   /** All received documents across pages, oldest first. */
@@ -163,12 +173,13 @@ export class DocumentsApi {
     documentId: string,
     options: CallOptions = {},
   ): Promise<ReceivedDocumentDetailResponse> {
-    return this.http.request<ReceivedDocumentDetailResponse>({
+    const detail = await this.http.request<ReceivedDocumentDetailResponse>({
       method: 'GET',
       url: `${this.baseUrl}/document/receive/${encodeURIComponent(documentId)}`,
       headers: this.headers(),
       signal: options.signal,
     })
+    return detail.metadata ? { ...detail, metadata: normalizeMetadata(detail.metadata) } : detail
   }
 
   /** `POST /document/receive/{documentId}/acknowledge`. Idempotent. */

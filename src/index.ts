@@ -7,7 +7,13 @@ export { SapiError, SapiRejectedError } from './errors.js'
 export type { SapiErrorKind } from './errors.js'
 export { MemoryTokenStore } from './auth/tokenStore.js'
 export type { TokenStore, StoredToken } from './auth/tokenStore.js'
-export { PEPPOL, formatParticipantId, parseParticipantId, inferDocumentTypeId } from './peppol.js'
+export {
+  PEPPOL,
+  formatParticipantId,
+  parseParticipantId,
+  normalizeParticipantId,
+  inferDocumentTypeId,
+} from './peppol.js'
 export type { ParsedParticipantId } from './peppol.js'
 export { sha256Hex } from './checksum.js'
 export type * from './types.js'

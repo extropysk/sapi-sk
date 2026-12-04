@@ -60,6 +60,7 @@ Auth endpoints default to `${baseUrl}/auth/…`. Set `authUrl` if a provider iss
 - **Retries**: only when the error says `retryable: true` (or, without a SAPI envelope, on 429/502/503/504 and network errors), exponential backoff with jitter, `Retry-After` honoured. A `Retry-After` longer than `maxDelayMs` (e.g. a 15-minute lockout) is thrown, not waited out.
 - **Send is retried with the same `Idempotency-Key`**, which the spec makes safe. Pass your own key (stored with the invoice) to stay safe across process restarts.
 - **Errors**: everything is a `SapiError` with `status`, `category` (`AUTH`, `VALIDATION`, `PROCESSING`, `TEMPORARY`, `PERMANENT`, `NETWORK`, `UNKNOWN`), `code`, `retryable`, `correlationId`, `details`. Error codes are provider-specific: branch on `category` / `retryable`. A `202` with `status: "REJECTED"` throws `SapiRejectedError`.
+- **Participant ids** of received documents are normalized to `<scheme>:<value>` (some providers, e.g. eFaktura, send the sender as `iso6523-actorid-upis::9915:…`). `normalizeParticipantId()` is exported for your own data.
 - `client.lastRateLimit` holds the latest `X-RateLimit-*` values.
 
 ## Development

@@ -28,7 +28,20 @@ export function formatParticipantId(scheme: string, value: string): ParticipantI
   return `${scheme}:${value}`
 }
 
+/** Peppol identifier scheme prefix some access points put in front of participant ids. */
+const ISO6523_PREFIX = /^iso6523-actorid-upis::/i
+
+/**
+ * Bring a participant id to the SAPI-SK form `<scheme>:<value>`: trims
+ * whitespace and drops the `iso6523-actorid-upis::` prefix (e.g. eFaktura
+ * returns `iso6523-actorid-upis::9915:2121818105` as the sender).
+ */
+export function normalizeParticipantId(id: ParticipantId): ParticipantId {
+  return id.trim().replace(ISO6523_PREFIX, '')
+}
+
 export function parseParticipantId(id: ParticipantId): ParsedParticipantId {
+  id = normalizeParticipantId(id)
   const i = id.indexOf(':')
   if (i <= 0 || i === id.length - 1) {
     throw new TypeError(`Invalid Peppol participant id "${id}", expected "<scheme>:<value>"`)
