@@ -2,6 +2,7 @@ import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import { afterAll, afterEach, beforeAll } from 'vitest'
 import { createSapiClient, type SapiClientOptions } from '../../src'
+import { toXml } from '../fixtures/invoice'
 
 export const BASE = 'https://ap.example.test/sapi'
 export const PARTICIPANT = '0245:2020123456'
@@ -62,5 +63,10 @@ export function tokenEndpoint(extra: Record<string, unknown> = {}) {
   return { state, handler }
 }
 
-export const INVOICE_XML = `<?xml version="1.0" encoding="UTF-8"?>
-<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"><cbc:ID xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2">INV-1</cbc:ID></Invoice>`
+export const INVOICE_XML = toXml({
+  Invoice: {
+    '@_xmlns': 'urn:oasis:names:specification:ubl:schema:xsd:Invoice-2',
+    '@_xmlns:cbc': 'urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2',
+    'cbc:ID': 'INV-1',
+  },
+})
