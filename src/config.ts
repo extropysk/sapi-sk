@@ -17,7 +17,8 @@ export interface RetryOptions {
 export interface SapiClientOptions {
   /**
    * Root of the provider's SAPI API, the URL that `/document/send` is appended
-   * to. Examples: `https://api.efaktura.sk/sapi`, `https://epostak.sk/sapi/v1`.
+   * to. Examples: `https://api.efaktura.sk/sapi`, `https://epostak.sk/sapi/v1`. The auth
+   * endpoints are under it too (`/auth/token`, …), as the standard defines.
    */
   baseUrl: string
   clientId: string
@@ -29,12 +30,6 @@ export interface SapiClientOptions {
   participantId?: ParticipantId
   /** OAuth scope to request, e.g. `"document:send document:receive"`. */
   scope?: string
-  /**
-   * Root of the auth endpoints (`/token`, `/token/status`, `/renew`,
-   * `/revoke`). Default `${baseUrl}/auth`. Only for providers that issue
-   * tokens elsewhere.
-   */
-  authUrl?: string
   /** Custom fetch (tests, proxies, instrumentation). Default `globalThis.fetch`. */
   fetch?: typeof fetch
   /** Retry policy, or `false` to disable retries. */
@@ -47,7 +42,6 @@ export interface SapiClientOptions {
 
 export interface ResolvedConfig {
   baseUrl: string
-  authUrl: string
   clientId: string
   clientSecret: string
   scope: string | undefined
@@ -88,7 +82,6 @@ export function resolveConfig(options: SapiClientOptions): ResolvedConfig {
   }
   return {
     baseUrl,
-    authUrl: options.authUrl ? normalizeUrl('authUrl', options.authUrl) : `${baseUrl}/auth`,
     clientId: required('clientId', options.clientId),
     clientSecret: required('clientSecret', options.clientSecret),
     scope: options.scope,

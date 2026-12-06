@@ -26,6 +26,23 @@ describe('auth', () => {
     })
   })
 
+  it('sends the token request without and token status with a Bearer header', async () => {
+    const seen: Record<string, string | null> = {}
+    server.use(
+      http.post(`${BASE}/auth/token`, ({ request }) => {
+        seen.token = request.headers.get('authorization')
+        return HttpResponse.json({ access_token: 't-1', token_type: 'Bearer', expires_in: 900 })
+      }),
+      http.get(`${BASE}/auth/token/status`, ({ request }) => {
+        seen.status = request.headers.get('authorization')
+        return HttpResponse.json({ valid: true })
+      }),
+    )
+
+    expect(await makeClient().auth.status()).toMatchObject({ valid: true })
+    expect(seen).toEqual({ token: null, status: 'Bearer t-1' })
+  })
+
   it('replaces a rejected token only once', async () => {
     const token = tokenEndpoint()
     server.use(token.handler)
@@ -90,7 +107,7 @@ describe('auth', () => {
   })
 
   it('renews with the refresh token, then falls back to client credentials', async () => {
-    const token = tokenEndpoint(undefined, { refresh_token: 'rt-1', expires_in: 1 })
+    const token = tokenEndpoint({ refresh_token: 'rt-1', expires_in: 1 })
     const renewBodies: unknown[] = []
     let renewOk = true
     server.use(
@@ -168,7 +185,7 @@ describe('auth', () => {
   })
 
   it('revokes the refresh token and forgets cached tokens', async () => {
-    const token = tokenEndpoint(undefined, { refresh_token: 'rt-1' })
+    const token = tokenEndpoint({ refresh_token: 'rt-1' })
     let revoked: unknown
     server.use(
       token.handler,

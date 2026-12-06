@@ -12,16 +12,11 @@ useServer()
 const PROVIDERS = [
   { name: 'spec / eFaktura layout', baseUrl: 'https://api.ap-one.test/sapi' },
   { name: 'versioned layout (ePošťák style)', baseUrl: 'https://ap-two.test/sapi/v1' },
-  {
-    name: 'separate auth host',
-    baseUrl: 'https://ap-three.test/peppol/sapi',
-    authUrl: 'https://login.ap-three.test/oauth',
-  },
 ] as const
 
 describe.each(PROVIDERS)('$name', provider => {
-  it('sends to {baseUrl}/document/send with a token from {authUrl}/token', async () => {
-    const authUrl = 'authUrl' in provider ? provider.authUrl : `${provider.baseUrl}/auth`
+  it('sends to {baseUrl}/document/send with a token from {baseUrl}/auth/token', async () => {
+    const authUrl = `${provider.baseUrl}/auth`
     const hits: string[] = []
     server.use(
       http.post(`${authUrl}/token`, ({ request }) => {
@@ -42,7 +37,6 @@ describe.each(PROVIDERS)('$name', provider => {
       clientId: 'id',
       clientSecret: 'secret',
       participantId: PARTICIPANT,
-      ...('authUrl' in provider ? { authUrl: provider.authUrl } : {}),
     })
     await client.documents.send({
       metadata: { documentId: 'INV-1', receiverParticipantId: PARTICIPANT },

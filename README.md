@@ -34,12 +34,14 @@ await sapi.participant('0245:2029999999').documents.list()
 
 ## Providers
 
-| Provider    | `baseUrl`                                                                                  |
-| ----------- | ------------------------------------------------------------------------------------------ |
-| eFaktura.sk | `https://api.efaktura.sk/sapi` (sandbox: same URL, test client, participant scheme `9915`) |
-| ePošťák     | `https://epostak.sk/sapi/v1` (unverified; token endpoint may need `authUrl`)               |
+Verified with the integration tests (auth, receive, send and delivery):
 
-Auth endpoints default to `${baseUrl}/auth/…`. Set `authUrl` if a provider issues tokens elsewhere.
+| Provider    | `baseUrl`                      | Sandbox                                                     |
+| ----------- | ------------------------------ | ----------------------------------------------------------- |
+| eFaktura.sk | `https://api.efaktura.sk/sapi` | same URL, test client, participant scheme `9915`            |
+| ePošťák     | `https://epostak.sk/sapi/v1`   | `https://dev.epostak.sk/sapi/v1`, participant scheme `0245` |
+
+Auth endpoints are under `${baseUrl}/auth/…`, as the standard defines.
 
 ## Options
 
@@ -47,8 +49,7 @@ Auth endpoints default to `${baseUrl}/auth/…`. Set `authUrl` if a provider iss
 | ------------------------------------- | -------------------------------------------------------- | -------------------------------------------------------- |
 | `baseUrl`, `clientId`, `clientSecret` | required                                                 |                                                          |
 | `participantId`                       | –                                                        | Default participant for `documents.*`                    |
-| `scope`                               | –                                                        | e.g. `document:send document:receive`                    |
-| `authUrl`                             | `${baseUrl}/auth`                                        |                                                          |
+| `scope`                               | –                                                        | sent to `/auth/token` as is                              |
 | `retry`                               | `{ maxRetries: 3, baseDelayMs: 500, maxDelayMs: 30000 }` | `false` disables                                         |
 | `timeoutMs`                           | `30000`                                                  | per attempt                                              |
 | `tokenStore`                          | in memory                                                | share tokens between processes (rotating refresh tokens) |
@@ -72,7 +73,7 @@ yarn lint
 yarn build             # dist/: index.js (ESM), index.cjs, .d.ts
 ```
 
-Integration tests are provider-neutral and skip without credentials. The send test runs only when `SAPI_RECEIVER_PARTICIPANT_ID` is set, because it sends a real document (free in the eFaktura sandbox).
+Integration tests are provider-neutral and skip without credentials. The send test runs only when `SAPI_RECEIVER_PARTICIPANT_ID` is set, because it sends a real document (free in the eFaktura and ePošťák sandboxes).
 
 ## Known gaps in SAPI-SK 1.0
 

@@ -17,18 +17,18 @@ export class SapiClient {
   readonly documents: DocumentsApi
 
   private readonly config: ResolvedConfig
-  /** Transport for the document endpoints, shared by all participants. */
+  /** The one transport, shared by auth and all participants. */
   private readonly http: HttpClient
 
   constructor(options: SapiClientOptions) {
     this.config = resolveConfig(options)
 
-    // One transport per root URL; the APIs only pass relative paths. The auth
-    // endpoints go out without a Bearer token, the document endpoints with one.
-    this.auth = new AuthApi(this.config, new HttpClient(this.config, this.config.authUrl))
+    // One transport for the whole API; the token endpoints opt out of the
+    // Bearer header (`bearer: false`), everything else carries one.
     this.http = new HttpClient(this.config, this.config.baseUrl, options =>
       this.auth.getAccessToken(options),
     )
+    this.auth = new AuthApi(this.config, this.http)
 
     this.documents = new DocumentsApi(this.http, this.config.participantId)
   }

@@ -28,14 +28,19 @@ export interface RequestSpec extends CallOptions {
   /** JSON body. Serialized once, before any await, so later mutation by the caller is harmless. */
   body?: unknown
   headers?: Record<string, string>
+  /**
+   * Send `Authorization: Bearer` (default `true`). The token endpoints
+   * (`/auth/token`, `/auth/renew`, `/auth/revoke`) pass `false`.
+   */
+  bearer?: boolean
 }
 
 /**
- * HTTP transport bound to one root URL (`baseUrl` for documents, `authUrl`
- * for tokens). APIs compose it and only pass relative paths.
+ * HTTP transport bound to the client's `baseUrl`. APIs compose it and only
+ * pass relative paths.
  *
- * With `getToken` every request carries `Authorization: Bearer` and a 401 is
- * retried once with a fresh token; without it, requests go out as given.
+ * Requests carry `Authorization: Bearer` from `getToken` and a 401 is retried
+ * once with a fresh token, unless the request sets `bearer: false`.
  */
 export class HttpClient {
   lastRateLimit: RateLimitState | null = null
@@ -44,7 +49,7 @@ export class HttpClient {
     private readonly config: TransportOptions,
     /** Absolute root that request paths are appended to. */
     readonly rootUrl: string,
-    private readonly getToken?: GetToken,
+    private readonly getToken: GetToken,
   ) {}
 
   private backoff(attempt: number, error: SapiError): number {
@@ -65,7 +70,7 @@ export class HttpClient {
       if (body !== undefined) headers['Content-Type'] = 'application/json'
 
       let token: string | undefined
-      if (this.getToken) {
+      if (spec.bearer !== false) {
         token = await this.getToken({ signal: spec.signal, rejectedToken })
         headers.Authorization = `Bearer ${token}`
       }

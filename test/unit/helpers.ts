@@ -47,9 +47,9 @@ export function sapiError(
 }
 
 /** Token endpoint that counts calls and issues `token-1`, `token-2`, ... */
-export function tokenEndpoint(authUrl = `${BASE}/auth`, extra: Record<string, unknown> = {}) {
+export function tokenEndpoint(extra: Record<string, unknown> = {}) {
   const state = { calls: 0, bodies: [] as unknown[] }
-  const handler = http.post(`${authUrl}/token`, async ({ request }) => {
+  const handler = http.post(`${BASE}/auth/token`, async ({ request }) => {
     state.calls++
     state.bodies.push(await request.json())
     return HttpResponse.json({

@@ -33,10 +33,10 @@ export class AuthApi {
 
   constructor(
     private readonly config: AuthOptions,
-    /** Transport bound to the auth root URL. */
+    /** The client's transport; token requests go out with `bearer: false`. */
     private readonly http: HttpClient,
   ) {
-    // Tokens differ per auth server, client and scope.
+    // Tokens differ per access point, client and scope.
     this.key = `sapi:${http.rootUrl}:${config.clientId}:${config.scope ?? ''}`
   }
 
@@ -58,13 +58,10 @@ export class AuthApi {
 
   /** `GET /auth/token/status` for the current access token. */
   async status(options: CallOptions = {}): Promise<TokenStatus> {
-    // The only auth endpoint that needs a Bearer token; the auth transport
-    // has no token source (it is the token source), so add it here.
-    const token = await this.getAccessToken(options)
+    // The only auth endpoint that needs a Bearer token: the transport adds it.
     return this.http.request<TokenStatus>({
       method: 'GET',
-      path: '/token/status',
-      headers: { Authorization: `Bearer ${token}` },
+      path: '/auth/token/status',
       signal: options.signal,
     })
   }
@@ -79,7 +76,8 @@ export class AuthApi {
     if (!cached?.refreshToken) return undefined
     return this.http.request<RevokeResponse>({
       method: 'POST',
-      path: '/revoke',
+      path: '/auth/revoke',
+      bearer: false,
       body: { token: cached.refreshToken, token_type_hint: 'refresh_token' },
       signal: options.signal,
     })
@@ -104,7 +102,8 @@ export class AuthApi {
       try {
         response = await this.http.request<TokenResponse>({
           method: 'POST',
-          path: '/renew',
+          path: '/auth/renew',
+          bearer: false,
           body: { refresh_token: cached.refreshToken },
         })
       } catch {
@@ -114,7 +113,8 @@ export class AuthApi {
 
     response ??= await this.http.request<TokenResponse>({
       method: 'POST',
-      path: '/token',
+      path: '/auth/token',
+      bearer: false,
       body: {
         grant_type: 'client_credentials',
         client_id: this.config.clientId,
